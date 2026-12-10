@@ -1188,7 +1188,11 @@ document.querySelectorAll('.reveal').forEach(function(el){io.observe(el)});
 function fitScreen() {
   var canvas = document.getElementById('ku-canvas');
   var outer = document.getElementById('ku-scale-outer');
-  var scale = window.innerWidth / 1440;
+  /* clientWidth = exact visible width (scrollbar not counted),
+     so the site fills the full screen width on every device:
+     mobile, tablet, laptop, desktop and TV. */
+  var screenWidth = document.documentElement.clientWidth;
+  var scale = screenWidth / 1440;
   canvas.style.transform = 'scale(' + scale + ')';
   outer.style.height = (canvas.offsetHeight * scale) + 'px';
 }
