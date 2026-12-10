@@ -17,7 +17,7 @@
    Change colors in :root below. Each block name
    matches a page section. ===== */
 tag in <head>.
-  Do not change: viewport width=1440 (same look on all screens)
+  Do not change: fitScreen script at bottom (same look, full width on all screens)
                  and .royal-r crown position (crown on R).
   ============================================================
 -->
@@ -25,7 +25,7 @@ tag in <head>.
 <head>
 <meta charset="UTF-8">
 <meta name="google-site-verification" content="N5zYlJpwO14wg9lg7za4a7QxSIzHuCdMIbs3ySMuI_4" />
-<meta name="viewport" content="width=1440">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KUCHUNIQUE | Luxury Clothing for Women &amp; Men</title>
 <meta name="description" content="KuchUnique. A new Indian luxury clothing house for women and men. Launch collection coming soon.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -54,8 +54,7 @@ body {
   color:var(--black);
   background:var(--white);
   -webkit-font-smoothing:antialiased;
-  width:1440px;
-  margin:0 auto;
+  margin:0;
 }
 img {
   display:block;
@@ -945,16 +944,19 @@ header .burger {
   color:#fff;
 }
 
-/* Fixed 1440px desktop canvas: identical layout/proportions at every screen size */
+/* Same 1440px design on every screen.
+   fitScreen script scales it to fill the full screen width. */
 
 html,body {
   width:100%;
+  margin:0;
   overflow-x:hidden;
 }
 #ku-scale-outer {
   position:relative;
-  width:1440px;
-  margin:0 auto;
+  width:100%;
+  margin:0;
+  overflow:hidden;
 }
 #ku-canvas {
   width:1440px;
@@ -1180,5 +1182,21 @@ document.querySelectorAll('.reveal').forEach(function(el){io.observe(el)});
 </script>
 
 </div></div>
+
+<!-- ===== FIT SCREEN SCRIPT: scales the 1440px design to fill any screen width. Beginners: do not edit. ===== -->
+<script>
+function fitScreen() {
+  var canvas = document.getElementById('ku-canvas');
+  var outer = document.getElementById('ku-scale-outer');
+  var scale = window.innerWidth / 1440;
+  canvas.style.transform = 'scale(' + scale + ')';
+  outer.style.height = (canvas.offsetHeight * scale) + 'px';
+}
+window.addEventListener('resize', fitScreen);
+window.addEventListener('load', fitScreen);
+window.addEventListener('orientationchange', fitScreen);
+if (document.fonts && document.fonts.ready) { document.fonts.ready.then(fitScreen); }
+fitScreen();
+</script>
 </body>
 </html>
