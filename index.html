@@ -739,6 +739,8 @@ footer li a:hover {
   font-family:inherit;
 }
 .foot-bar {
+  position:relative;
+  z-index:2;
   max-width:1360px;
   margin:auto;
   border-top:1px solid #2b2823;
@@ -757,10 +759,11 @@ footer li a:hover {
   text-align:center;
   font-size:166px;
   letter-spacing:.08em;
-  line-height:.82;
+  line-height:1;
   color:#f3ecdd;
   white-space:nowrap;
-  transform:translateY(18%);
+  /* Space below the big name, so the Q tail does not cover the links. */
+  margin-bottom:34px;
 }
 
 /* reveal */
