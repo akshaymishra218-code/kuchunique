@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=1440">
 <title>KUCHUNIQUE | Luxury Clothing for Women &amp; Men</title>
 <meta name="description" content="KuchUnique. A new Indian luxury clothing house for women and men. Launch collection coming soon.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -12,7 +12,7 @@
 :root{--black:#111;--white:#fff;--cream:#f5f0e8;--cream2:#ece4d8;--gold:#b08d57;--muted:#6f6a63;--line:#ddd5c8}
 *{margin:0;padding:0;box-sizing:border-box}
 html{scroll-behavior:smooth}
-body{font-family:'Jost',sans-serif;color:var(--black);background:var(--white);-webkit-font-smoothing:antialiased;overflow-x:hidden}
+body{font-family:'Jost',sans-serif;color:var(--black);background:var(--white);-webkit-font-smoothing:antialiased;width:1440px;margin:0 auto}
 img{display:block;width:100%;height:100%;object-fit:cover}
 a{color:inherit;text-decoration:none}
 .serif{font-family:'Cormorant Garamond',serif}
@@ -176,7 +176,7 @@ header .burger{position:absolute;left:20px;top:28px}
 
 /* Fixed 1440px desktop canvas: identical layout/proportions at every screen size */
 html,body{width:100%;overflow-x:hidden}
-#ku-scale-outer{position:relative;width:100%;overflow:hidden;margin:0 auto}
+#ku-scale-outer{position:relative;width:1440px;margin:0 auto}
 #ku-canvas{width:1440px;min-width:1440px;max-width:1440px;margin:0;transform-origin:0 0;background:var(--white)}
 #ku-canvas .burger{display:none!important}
 </style>
@@ -380,30 +380,5 @@ document.querySelectorAll('.reveal').forEach(function(el){io.observe(el)});
 </script>
 
 </div></div>
-<script>
-(function(){
-  var outer=document.getElementById('ku-scale-outer');
-  var canvas=document.getElementById('ku-canvas');
-  var DESIGN=1440;
-  function fit(){
-    var w=document.documentElement.clientWidth||window.innerWidth;
-    var s=w/DESIGN;
-    if('zoom' in canvas.style){
-      canvas.style.transform='';
-      canvas.style.zoom=s;
-      outer.style.height='';
-    }else{
-      canvas.style.zoom='';
-      canvas.style.transform='scale('+s+')';
-      outer.style.height=(canvas.scrollHeight*s)+'px';
-    }
-  }
-  window.addEventListener('resize',fit);
-  window.addEventListener('orientationchange',fit);
-  window.addEventListener('load',fit);
-  if(document.fonts&&document.fonts.ready){document.fonts.ready.then(fit);}
-  fit(); requestAnimationFrame(fit);
-})();
-</script>
 </body>
 </html>
