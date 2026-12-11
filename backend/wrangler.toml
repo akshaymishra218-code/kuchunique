@@ -1,0 +1,12 @@
+# KuchUnique backend settings (for future edits with Wrangler)
+name = "kuchunique-backend"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kuchunique"
+database_id = "cf82c6d5-d7e6-43df-bf08-873a847c839a"
+
+# Admin password is NOT written here.
+# Set it only as a Cloudflare secret named ADMIN_TOKEN.

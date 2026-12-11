@@ -1141,6 +1141,8 @@ html,body {
     <div><label for="applyBudget">Your Budget</label><input id="applyBudget" name="budget" type="text" placeholder="Your budget"></div>
     <div class="wide"><label for="applySocial">Instagram / LinkedIn (Optional)</label><input id="applySocial" name="social" type="text" placeholder="Your profile link or handle"></div>
     <div class="wide"><label for="applyWhy">Why KuchUnique / Occasion</label><textarea id="applyWhy" name="why" rows="4" required placeholder="Tell us why KuchUnique, and the occasion you are buying for"></textarea></div>
+    <!-- Hidden spam trap: real customers do not see this field. -->
+    <input name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="display:none">
     <button type="submit">Submit Application</button>
     <div id="applyMsg" aria-live="polite"></div>
   </form>
@@ -1207,7 +1209,30 @@ document.getElementById('burger').addEventListener('click',function(){document.g
 function comingSoon(e){e.preventDefault();var m=e.target.id==='footForm'?document.getElementById('footMsg'):document.getElementById('newsMsg');m.textContent='Thank you. The private list opens soon, watch this space.';e.target.reset()}
 document.getElementById('newsForm').addEventListener('submit',comingSoon);
 document.getElementById('footForm').addEventListener('submit',comingSoon);
-document.getElementById('applyForm').addEventListener('submit',function(e){e.preventDefault();document.getElementById('applyMsg').textContent='Thank you. Your application is under review. After analysing your details, KuchUnique will decide whether to invite you to purchase.';e.target.reset()});
+/* Apply to Buy backend: sends the form to the KuchUnique database. */
+document.getElementById('applyForm').addEventListener('submit', async function (e) {
+  e.preventDefault();
+  var form = e.target;
+  var msg = document.getElementById('applyMsg');
+  var button = form.querySelector('button[type="submit"]');
+  button.disabled = true;
+  msg.textContent = 'Submitting your application...';
+  try {
+    var response = await fetch('https://kuchunique-backend.kuchunique.workers.dev/apply', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.fromEntries(new FormData(form)))
+    });
+    var result = await response.json();
+    if (!response.ok || !result.ok) throw new Error(result.error || 'Please try again.');
+    msg.textContent = 'Thank you. Your application is under review. After analysing your details, KuchUnique will decide whether to invite you to purchase.';
+    form.reset();
+  } catch (error) {
+    msg.textContent = error.message || 'Your application could not be submitted. Please try again.';
+  } finally {
+    button.disabled = false;
+  }
+});
 var io=new IntersectionObserver(function(es){es.forEach(function(en){if(en.isIntersecting){en.target.classList.add('in');io.unobserve(en.target)}})},{threshold:.12});
 document.querySelectorAll('.reveal').forEach(function(el){io.observe(el)});
 </script>
