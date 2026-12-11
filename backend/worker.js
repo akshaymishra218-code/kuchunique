@@ -20,9 +20,10 @@
 // Owner WhatsApp alert = CallMeBot, personal use only, using the
 // Cloudflare secret CALLMEBOT_API_KEY. It sends Akshay only the new
 // application number and admin link, never customer details.
-// Owner phone alert = free ntfy push, using the Cloudflare secret
-// NTFY_TOPIC. It sends only "New Application", never customer details.
-// The topic is like a password. Never write it in this file or logs.
+// Owner phone alert = Telegram bot, using the Cloudflare secret
+// TELEGRAM_BOT_TOKEN. It sends only "New Application", never customer
+// details. ntfy is NOT used any more: it rejected alerts with 429.
+// Never write the bot token in this file or logs.
 // Optional variable EMAIL_FROM can change the sender.
 // Never write the API key in this file.
 // ============================================================
@@ -163,10 +164,11 @@ async function saveApplication(request, env, ctx) {
   // Only the application number and admin link are sent.
   ctx.waitUntil(sendOwnerWhatsAppAlert(env, id));
 
-  // Free phone push in the background too. The backend sends it itself,
-  // so nobody has to keep checking the database. Text is only
-  // "New Application"; no customer detail is passed to this function.
-  ctx.waitUntil(sendOwnerPhoneAlert(env));
+  // Telegram alert. The backend sends it itself, so nobody has to keep
+  // checking the database. It has a short timeout and catches its own
+  // errors. Text is only "New Application"; no customer detail is
+  // passed to this function.
+  await sendTelegramAlert(env);
 
   // Email both sides. The database row is already saved, and the
   // email function catches its own errors, so an email problem can
@@ -339,28 +341,113 @@ async function sendOwnerWhatsAppAlert(env, id) {
   }
 }
 
-// Free instant phone alert to Akshay, through ntfy.
-// No NTFY_TOPIC secret = alert stays off, form works as normal.
-// Privacy: body is exactly "New Application". Never add customer
-// name, phone, email, city, application number or any form detail.
-// The topic is password-like: never log it or the full ntfy URL.
-async function sendOwnerPhoneAlert(env) {
-  const topic = clean(env.NTFY_TOPIC, 200);
-  if (!topic) return;
+// ---------- Telegram alert to Akshay ----------
+// Small settings table in the same D1 database. It remembers which
+// Telegram chat to alert, so Akshay never has to find a chat ID himself.
+async function ensureSettings(env) {
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT)"
+  ).run();
+}
+async function getSetting(env, key) {
+  await ensureSettings(env);
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?")
+    .bind(key).first();
+  return row ? row.value : "";
+}
+async function setSetting(env, key, value) {
+  await ensureSettings(env);
+  await env.DB.prepare(
+    "INSERT INTO settings (key, value) VALUES (?, ?) " +
+    "ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+  ).bind(key, value).run();
+}
+
+// One Telegram Bot API call. The token is inside the URL, so never log
+// the URL or the error itself. Callers log only the status number.
+async function telegramApi(env, method, data) {
+  const token = clean(env.TELEGRAM_BOT_TOKEN, 300);
+  if (!token) return null;
   try {
-    await fetch("https://ntfy.sh/" + encodeURIComponent(topic), {
+    const response = await fetch("https://api.telegram.org/bot" + token + "/" + method, {
       method: "POST",
-      headers: {
-        "Title": "KuchUnique",
-        "Priority": "high",
-        "Click": ADMIN_URL,
-      },
-      body: "New Application",
-      signal: AbortSignal.timeout(8000),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(data || {}),
+      signal: AbortSignal.timeout(5000),
     });
+    return { status: response.status, body: await response.json().catch(() => ({})) };
   } catch {
-    // Phone alert problem must never affect the saved application.
+    return { status: 0, body: {} };
   }
+}
+
+// Instant alert on a new application. Text is exactly "New Application".
+// No token or not connected yet = alert stays off, form works as normal.
+// Any Telegram problem is caught here and can never fail the form.
+async function sendTelegramAlert(env) {
+  try {
+    const chatId = await getSetting(env, "telegram_chat_id");
+    if (!chatId) return;
+    const result = await telegramApi(env, "sendMessage",
+      { chat_id: chatId, text: "New Application" });
+    if (result) console.log("telegram alert status " + result.status);
+  } catch {
+    console.log("telegram alert: failed");
+  }
+}
+
+// Connect flow, admin password needed (checked in adminApi before this).
+// Step 1 makes a short secret code and a Telegram link. Akshay opens the
+// link and presses Start, so the bot receives that code from his phone.
+// Step 2 finds that code and saves his chat. A stranger who only knows
+// the bot name cannot connect, because he does not know the code.
+async function telegramCode(request, env) {
+  const me = await telegramApi(env, "getMe", {});
+  if (!me) return json(request, { ok: false, error: "Telegram bot token is not set in Cloudflare yet." }, 503);
+  if (me.status !== 200 || !me.body.result || !me.body.result.username) {
+    return json(request, { ok: false, error: "Telegram token check failed. Check the token in Cloudflare." }, 502);
+  }
+  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const random = crypto.getRandomValues(new Uint8Array(10));
+  const code = "KU_" + Array.from(random, (n) => letters[n % letters.length]).join("");
+  await setSetting(env, "telegram_connect_code", code);
+  await setSetting(env, "telegram_connect_expires", String(Date.now() + 10 * 60 * 1000));
+  return json(request, { ok: true, code,
+    link: "https://t.me/" + me.body.result.username + "?start=" + code });
+}
+
+async function telegramConnect(request, env) {
+  const code = await getSetting(env, "telegram_connect_code");
+  const expires = Number(await getSetting(env, "telegram_connect_expires"));
+  if (!code || Date.now() > expires) {
+    return json(request, { ok: false, error: "Code expired. Press step 1 again." }, 400);
+  }
+  const updates = await telegramApi(env, "getUpdates",
+    { timeout: 0, limit: 100, allowed_updates: ["message"] });
+  if (!updates) return json(request, { ok: false, error: "Telegram bot token is not set in Cloudflare yet." }, 503);
+  if (updates.status !== 200 || !Array.isArray(updates.body.result)) {
+    return json(request, { ok: false, error: "Telegram check failed. Please try again." }, 502);
+  }
+  // Latest private chat that sent our exact code (Start button sends
+  // "/start CODE"; typing the code by hand also works).
+  let chatId = "";
+  for (const update of updates.body.result) {
+    const m = update.message;
+    if (m && m.chat && m.chat.type === "private" &&
+        (m.text === code || m.text === "/start " + code)) {
+      chatId = String(m.chat.id);
+    }
+  }
+  if (!chatId) {
+    return json(request, { ok: false, error: "Code not found yet. Open the Telegram link, press Start, then press step 2 again." }, 400);
+  }
+  await setSetting(env, "telegram_chat_id", chatId);
+  await setSetting(env, "telegram_connect_code", "");
+  const hello = await telegramApi(env, "sendMessage",
+    { chat_id: chatId, text: "KuchUnique alerts connected" });
+  // Never return or log the chat ID.
+  return json(request, { ok: true, connected: true,
+    confirmation: !!hello && hello.status === 200 });
 }
 
 function isAdmin(request, env) {
@@ -375,6 +462,13 @@ async function adminApi(request, env, url) {
   }
   if (!isAdmin(request, env)) {
     return json(request, { ok: false, error: "Wrong password." }, 401);
+  }
+
+  if (request.method === "POST" && url.pathname === "/api/admin/telegram/code") {
+    return telegramCode(request, env);
+  }
+  if (request.method === "POST" && url.pathname === "/api/admin/telegram/connect") {
+    return telegramConnect(request, env);
   }
 
   if (request.method === "GET" && url.pathname === "/api/admin/applications") {
@@ -440,6 +534,11 @@ small{color:#6f6a63} textarea{width:100%;box-sizing:border-box}
 <p>Private applications. Enter the admin password set in Cloudflare.</p>
 <input id="password" type="password" placeholder="Admin password">
 <button onclick="loadApps()">Open</button>
+<div class="card"><b>Telegram alert</b>
+<p>Upar admin password daalo. Step 1 dabao, jo Telegram link aaye use kholo aur Start dabao. Phir yahan wapas aakar step 2 dabao.</p>
+<button onclick="telegramStep1()">1. Get Telegram link</button> <span id="tgLink"></span><br>
+<button onclick="telegramStep2()">2. Connect Telegram</button>
+<p id="tgMsg"></p></div>
 <p id="msg"></p><div id="list"></div>
 <script>
 function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
@@ -464,6 +563,23 @@ function whatsappLink(a,status){
     'Rejected':'Hello '+a.name+', thank you for applying to KuchUnique. After careful review of application #'+a.id+', we are unable to extend an invitation at this time. We truly appreciate your understanding. KuchUnique'
   };
   return 'https://wa.me/'+whatsappNumber(a.phone)+'?text='+encodeURIComponent(messages[status]||messages['New']);
+}
+async function telegramStep1(){
+  const msg=document.getElementById('tgMsg'); msg.className=''; msg.textContent='Wait...';
+  try{
+    const r=await fetch('/api/admin/telegram/code',{method:'POST',headers:headers()});
+    const d=await r.json(); if(!d.ok) throw new Error(d.error||'Failed');
+    document.getElementById('tgLink').innerHTML='<a target="_blank" rel="noopener" href="'+esc(d.link)+'">Open Telegram bot</a>';
+    msg.textContent='Link kholo, Start dabao, phir step 2 dabao. Code 10 minute ke liye hai.';
+  }catch(e){msg.className='failed';msg.textContent='Error: '+e.message}
+}
+async function telegramStep2(){
+  const msg=document.getElementById('tgMsg'); msg.className=''; msg.textContent='Connecting...';
+  try{
+    const r=await fetch('/api/admin/telegram/connect',{method:'POST',headers:headers()});
+    const d=await r.json(); if(!d.ok) throw new Error(d.error||'Failed');
+    msg.className='saved'; msg.textContent=d.confirmation?'Connected. Telegram par confirmation bhi aaya hoga.':'Connected, lekin confirmation message nahi gaya.';
+  }catch(e){msg.className='failed';msg.textContent='Error: '+e.message}
 }
 async function loadApps(){
   const r=await fetch('/api/admin/applications',{headers:headers()});
