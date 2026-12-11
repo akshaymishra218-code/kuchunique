@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS applications (
   phone TEXT NOT NULL,
   email TEXT NOT NULL,
   city TEXT NOT NULL,
+  state TEXT,
   interest TEXT NOT NULL,
   budget TEXT,
   social TEXT,

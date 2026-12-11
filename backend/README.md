@@ -40,4 +40,18 @@ Status: New, Under Review, Approved, Rejected.
 
 ## Future me
 Products aur orders ki tables baad me `schema.sql` me add hongi.
-Email notification abhi nahi hai; application database me save hogi.
+
+## Customer email (Resend, free)
+Code ready hai, lekin abhi OFF hai. Approved ya Rejected par status
+CHANGE hone par hi luxury email jayegi; dobara Save se duplicate nahi.
+
+Chalu karne ke liye:
+1. Free Resend account banao
+2. Resend me kuchunique.com domain verify karo (DNS me SPF + DKIM)
+3. Cloudflare Worker secret set karo: RESEND_API_KEY
+4. Sender default: KuchUnique <care@kuchunique.com>
+   Badalna ho to Cloudflare variable EMAIL_FROM set karo
+
+API key code ya chat me kabhi mat likho.
+Admin URL alag private link hai, website par uska button nahi hai:
+https://kuchunique-backend.kuchunique.workers.dev/admin
