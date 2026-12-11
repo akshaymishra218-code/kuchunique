@@ -15,9 +15,11 @@
 // Email = Resend, using the Cloudflare secret RESEND_API_KEY.
 // A new application emails the owner and confirms to the customer.
 // Approved/Rejected emails the customer and sends the owner a copy.
-// WhatsApp here is a free wa.me button only. It opens WhatsApp with
-// the message ready; a person still presses Send. It cannot send
-// automatically in the background.
+// Customer WhatsApp is a free wa.me button. It opens WhatsApp with
+// the message ready; a person still presses Send.
+// Owner WhatsApp alert = CallMeBot, personal use only, using the
+// Cloudflare secret CALLMEBOT_API_KEY. It sends Akshay only the new
+// application number and admin link, never customer details.
 // Optional variable EMAIL_FROM can change the sender.
 // Never write the API key in this file.
 // ============================================================
@@ -95,7 +97,7 @@ function clean(value, maxLength) {
   return String(value || "").trim().slice(0, maxLength);
 }
 
-async function saveApplication(request, env) {
+async function saveApplication(request, env, ctx) {
   const origin = request.headers.get("Origin") || "";
   if (!ALLOWED_ORIGINS.includes(origin)) {
     return json(request, { ok: false, error: "Not allowed." }, 403);
@@ -153,6 +155,10 @@ async function saveApplication(request, env) {
   ).run();
 
   const id = result.meta.last_row_id;
+
+  // WhatsApp Akshay in the background, so it never delays the form.
+  // Only the application number and admin link are sent.
+  ctx.waitUntil(sendOwnerWhatsAppAlert(env, id));
 
   // Email both sides. The database row is already saved, and the
   // email function catches its own errors, so an email problem can
@@ -303,6 +309,28 @@ async function sendOwnerStatusCopy(env, app, status) {
   return sendResendEmail(env, OWNER_EMAIL, { subject, html, text });
 }
 
+// Automatic WhatsApp alert to Akshay only, through CallMeBot.
+// No CALLMEBOT_API_KEY secret = alert stays off, form works as normal.
+// Privacy: only application number and admin link go to CallMeBot.
+// Never add customer name, phone, email, city or any form detail here.
+// Never log the API key or the full CallMeBot URL.
+async function sendOwnerWhatsAppAlert(env, id) {
+  if (!env.CALLMEBOT_API_KEY) return;
+  try {
+    const text = `KuchUnique: new application #${id}. Open admin: ${ADMIN_URL}`;
+    const params = new URLSearchParams({
+      phone: "+919768475780",
+      text: text,
+      apikey: env.CALLMEBOT_API_KEY,
+    });
+    await fetch("https://api.callmebot.com/whatsapp.php?" + params, {
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    // WhatsApp alert problem must never affect the saved application.
+  }
+}
+
 function isAdmin(request, env) {
   // No secret set = admin closed. This is intentional.
   if (!env.ADMIN_TOKEN) return false;
@@ -448,14 +476,14 @@ async function saveApp(id){
 </script></body></html>`;
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
 
     if (request.method === "OPTIONS" && url.pathname === "/apply") {
       return new Response(null, { status: 204, headers: corsHeaders(request) });
     }
     if (request.method === "POST" && url.pathname === "/apply") {
-      return saveApplication(request, env);
+      return saveApplication(request, env, ctx);
     }
     if (request.method === "GET" && url.pathname === "/logo.png") {
       // Public logo for customer emails.

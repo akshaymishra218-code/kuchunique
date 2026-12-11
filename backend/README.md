@@ -56,6 +56,22 @@ Send dabana padta hai. Background me automatic WhatsApp nahi jata.
 Automatic ke liye WhatsApp Business API setup, approval aur possible
 per message cost lagega.
 
+## Admin WhatsApp alert (CallMeBot, sirf Akshay ke liye)
+Nayi application save hote hi Akshay ko automatic WhatsApp alert
+jayega, lekin pehle ek baar ye setup karna hai:
+1. Phone me CallMeBot number +34 644 43 38 04 contact save karo.
+2. Us number par WhatsApp se ye message bhejo:
+   I allow callmebot to send me messages
+3. Bot APIKEY bhejega. Wo key code ya chat me kabhi mat likho.
+4. Cloudflare Dashboard -> Workers & Pages -> kuchunique-backend
+   -> Settings -> Variables and Secrets -> Add secret:
+   Name: CALLMEBOT_API_KEY, Value: bot wali key. Phir Deploy dabao.
+
+Alert me sirf application number aur admin link jata hai.
+Customer ka naam, phone, email, city ya form detail kabhi nahi jati.
+Key set nahi hai to alert band rahega, form aur email normal chalenge.
+CallMeBot free hai lekin sirf personal use ke liye hai.
+
 Resend account, kuchunique.com domain verification aur Cloudflare
 secret RESEND_API_KEY set hai.
 Sender default: KuchUnique <care@kuchunique.com>
