@@ -20,6 +20,9 @@
 // Owner WhatsApp alert = CallMeBot, personal use only, using the
 // Cloudflare secret CALLMEBOT_API_KEY. It sends Akshay only the new
 // application number and admin link, never customer details.
+// Owner phone alert = free ntfy push, using the Cloudflare secret
+// NTFY_TOPIC. It sends only "New Application", never customer details.
+// The topic is like a password. Never write it in this file or logs.
 // Optional variable EMAIL_FROM can change the sender.
 // Never write the API key in this file.
 // ============================================================
@@ -159,6 +162,11 @@ async function saveApplication(request, env, ctx) {
   // WhatsApp Akshay in the background, so it never delays the form.
   // Only the application number and admin link are sent.
   ctx.waitUntil(sendOwnerWhatsAppAlert(env, id));
+
+  // Free phone push in the background too. The backend sends it itself,
+  // so nobody has to keep checking the database. Text is only
+  // "New Application"; no customer detail is passed to this function.
+  ctx.waitUntil(sendOwnerPhoneAlert(env));
 
   // Email both sides. The database row is already saved, and the
   // email function catches its own errors, so an email problem can
@@ -328,6 +336,30 @@ async function sendOwnerWhatsAppAlert(env, id) {
     });
   } catch {
     // WhatsApp alert problem must never affect the saved application.
+  }
+}
+
+// Free instant phone alert to Akshay, through ntfy.
+// No NTFY_TOPIC secret = alert stays off, form works as normal.
+// Privacy: body is exactly "New Application". Never add customer
+// name, phone, email, city, application number or any form detail.
+// The topic is password-like: never log it or the full ntfy URL.
+async function sendOwnerPhoneAlert(env) {
+  const topic = clean(env.NTFY_TOPIC, 200);
+  if (!topic) return;
+  try {
+    await fetch("https://ntfy.sh/" + encodeURIComponent(topic), {
+      method: "POST",
+      headers: {
+        "Title": "KuchUnique",
+        "Priority": "high",
+        "Click": ADMIN_URL,
+      },
+      body: "New Application",
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    // Phone alert problem must never affect the saved application.
   }
 }
 

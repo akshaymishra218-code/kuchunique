@@ -72,6 +72,30 @@ Customer ka naam, phone, email, city ya form detail kabhi nahi jati.
 Key set nahi hai to alert band rahega, form aur email normal chalenge.
 CallMeBot free hai lekin sirf personal use ke liye hai.
 
+## Admin phone alert (ntfy, free, token free)
+Backend nayi application save hote hi khud phone alert bhejta hai.
+Spark ko database baar baar check nahi karna padta, isliye Spark ke
+tokens use nahi hote. Alert me sirf ye text jata hai: New Application
+Customer ka naam, phone, email, city ya koi detail nahi jati.
+
+Akshay ko ek baar ye setup karna hai:
+1. iPhone par App Store se ntfy app install karo.
+2. App kholo, notifications Allow karo, phir + par tap karke
+   Subscribe to topic kholo. Server ntfy.sh hi rehne do.
+3. Apna lamba, mushkil private topic naam banao. Sirf letters,
+   numbers aur hyphen use karo. Topic password jaisa hai: chat,
+   screenshot ya kisi ke saath share mat karo.
+4. Subscribe dabao.
+5. Cloudflare Dashboard -> Workers & Pages -> kuchunique-backend
+   -> Settings -> Variables and Secrets -> Add variable:
+   Type: Secret, Name: NTFY_TOPIC, Value: wahi private topic.
+   Phir Deploy zaroor dabao.
+6. Uske baad ek test application bhar kar iPhone par alert check karo.
+
+Topic set nahi hai ya ntfy fail ho jaye to bhi customer ka form,
+database aur email normal chalenge. iOS par asli test zaroori hai,
+kyunki phone notification permission app ke andar hi confirm hoti hai.
+
 Resend account, kuchunique.com domain verification aur Cloudflare
 secret RESEND_API_KEY set hai.
 Sender default: KuchUnique <care@kuchunique.com>
