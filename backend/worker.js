@@ -12,10 +12,14 @@
 // If that secret is not set, admin APIs stay closed.
 // Never write the password in this file.
 //
-// Customer email = Resend, ready but OFF until the Cloudflare
-// secret RESEND_API_KEY is set and kuchunique.com DNS is verified
-// in Resend (SPF + DKIM). Optional variable EMAIL_FROM can change
-// the sender. Never write the API key in this file.
+// Email = Resend, using the Cloudflare secret RESEND_API_KEY.
+// A new application emails the owner and confirms to the customer.
+// Approved/Rejected emails the customer and sends the owner a copy.
+// WhatsApp here is a free wa.me button only. It opens WhatsApp with
+// the message ready; a person still presses Send. It cannot send
+// automatically in the background.
+// Optional variable EMAIL_FROM can change the sender.
+// Never write the API key in this file.
 // ============================================================
 
 import { LOGO_BASE64 } from "./logo.js";
@@ -65,6 +69,8 @@ const STATES = [
   "Puducherry"
 ];
 const LOGO_URL = "https://kuchunique-backend.kuchunique.workers.dev/logo.png";
+const ADMIN_URL = "https://kuchunique-backend.kuchunique.workers.dev/admin";
+const OWNER_EMAIL = "akshaymishra218@gmail.com";
 
 function corsHeaders(request) {
   const origin = request.headers.get("Origin") || "";
@@ -146,7 +152,15 @@ async function saveApplication(request, env) {
     app.interest, app.budget, app.social, app.occasion
   ).run();
 
-  return json(request, { ok: true, id: result.meta.last_row_id }, 201);
+  const id = result.meta.last_row_id;
+
+  // Email both sides. The database row is already saved, and the
+  // email function catches its own errors, so an email problem can
+  // never fail the customer's form.
+  await sendOwnerNotification(env, { ...app, id });
+  await sendCustomerEmail(env, { ...app, id }, "Received");
+
+  return json(request, { ok: true, id }, 201);
 }
 
 // ---------- Customer email (Approved / Rejected) ----------
@@ -159,14 +173,27 @@ function esc(value) {
 // One luxury email layout. Only the words change for Approved/Rejected.
 // Email apps need simple table layout and inline style, so keep it this way.
 function customerEmail(app, status) {
-  const approved = status === "Approved";
-  const subject = approved
-    ? "KuchUnique | Your application has been approved"
-    : "KuchUnique | Update on your application";
-  const heading = approved ? "You Are Invited" : "Thank You";
-  const message = approved
-    ? "Your application has been approved. It is our pleasure to invite you to experience KuchUnique, a house created for those who understand true luxury. Our team will contact you personally with the next steps."
-    : "Thank you for your interest in KuchUnique and for taking the time to apply. After careful review, we are unable to extend an invitation at this time. We truly appreciate your understanding and wish you the very best.";
+  // Three simple versions of the same luxury layout.
+  const words = {
+    Received: {
+      subject: "KuchUnique | Your application has been received",
+      heading: "Application Received",
+      message: "Thank you for applying to KuchUnique. Your application has been received and is now under review. After careful review, we will contact you personally with the decision.",
+    },
+    Approved: {
+      subject: "KuchUnique | Your application has been approved",
+      heading: "You Are Invited",
+      message: "Your application has been approved. It is our pleasure to invite you to experience KuchUnique, a house created for those who understand true luxury. Our team will contact you personally with the next steps.",
+    },
+    Rejected: {
+      subject: "KuchUnique | Update on your application",
+      heading: "Thank You",
+      message: "Thank you for your interest in KuchUnique and for taking the time to apply. After careful review, we are unable to extend an invitation at this time. We truly appreciate your understanding and wish you the very best.",
+    },
+  }[status];
+  const subject = words.subject;
+  const heading = words.heading;
+  const message = words.message;
   const html = `<!doctype html><html><body style="margin:0;background:#ece5d8;font-family:Georgia,'Times New Roman',serif;color:#17130e">
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:36px 14px">
   <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fbf8f1;border:1px solid #c9a45c">
@@ -192,11 +219,11 @@ function customerEmail(app, status) {
   return { subject, html, text };
 }
 
-// Send through Resend. Returns a simple result for the admin page.
+// Send one email through Resend. Returns a simple result.
 // No RESEND_API_KEY secret = email stays off, nothing is sent.
-async function sendCustomerEmail(env, app, status) {
+// Errors are caught here, so email can never break the website form.
+async function sendResendEmail(env, to, email) {
   if (!env.RESEND_API_KEY) return "not_set_up";
-  const email = customerEmail(app, status);
   try {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -206,7 +233,7 @@ async function sendCustomerEmail(env, app, status) {
       },
       body: JSON.stringify({
         from: env.EMAIL_FROM || "KuchUnique <care@kuchunique.com>",
-        to: [app.email],
+        to: [to],
         subject: email.subject,
         html: email.html,
         text: email.text,
@@ -216,6 +243,64 @@ async function sendCustomerEmail(env, app, status) {
   } catch {
     return "error";
   }
+}
+
+async function sendCustomerEmail(env, app, status) {
+  return sendResendEmail(env, app.email, customerEmail(app, status));
+}
+
+// Short owner alert for a new application. Full details stay in admin.
+async function sendOwnerNotification(env, app) {
+  const subject = `KuchUnique | New application #${app.id}`;
+  const html = `<!doctype html><html><body style="margin:0;background:#ece5d8;font-family:Georgia,'Times New Roman',serif;color:#17130e">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:36px 14px">
+  <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fbf8f1;border:1px solid #c9a45c">
+    <tr><td align="center" style="background:#11100e;padding:28px 30px 22px">
+      <img src="${LOGO_URL}" width="96" alt="KuchUnique" style="display:block;border:0">
+      <div style="color:#d8b96e;letter-spacing:6px;font-size:20px;margin-top:12px">KUCHUNIQUE</div>
+    </td></tr>
+    <tr><td style="padding:38px 46px 16px">
+      <div style="color:#a47c2c;letter-spacing:4px;font-size:11px;text-align:center">NEW PRIVATE APPLICATION</div>
+      <h1 style="font-weight:normal;font-size:32px;text-align:center;margin:16px 0 8px">Application #${app.id}</h1>
+      <div style="width:54px;height:1px;background:#c9a45c;margin:18px auto"></div>
+      <p style="font-size:16px;line-height:1.9;color:#4d463c">
+        <b>Name:</b> ${esc(app.name)}<br>
+        <b>City / State:</b> ${esc(app.city)}, ${esc(app.state)}<br>
+        <b>Interest:</b> ${esc(app.interest)}<br>
+        <b>Phone:</b> ${esc(app.phone)}<br>
+        <b>Email:</b> ${esc(app.email)}
+      </p>
+    </td></tr>
+    <tr><td align="center" style="padding:16px 40px 40px">
+      <a href="${ADMIN_URL}" style="display:inline-block;background:#11100e;color:#e5c97d;text-decoration:none;letter-spacing:3px;font-size:12px;padding:15px 28px">OPEN ADMIN</a>
+    </td></tr>
+  </table></td></tr></table></body></html>`;
+  const text = `KUCHUNIQUE\nNew private application #${app.id}\n\nName: ${app.name}\nCity / State: ${app.city}, ${app.state}\nInterest: ${app.interest}\nPhone: ${app.phone}\nEmail: ${app.email}\n\nOpen admin: ${ADMIN_URL}`;
+  return sendResendEmail(env, OWNER_EMAIL, { subject, html, text });
+}
+
+// Short owner copy when an application is Approved or Rejected.
+async function sendOwnerStatusCopy(env, app, status) {
+  const subject = `KuchUnique | Application #${app.id} ${status}`;
+  const place = app.city + (app.state ? ", " + app.state : "");
+  const html = `<!doctype html><html><body style="margin:0;background:#ece5d8;font-family:Georgia,'Times New Roman',serif;color:#17130e">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:36px 14px">
+  <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width:600px;width:100%;background:#fbf8f1;border:1px solid #c9a45c">
+    <tr><td align="center" style="background:#11100e;padding:28px 30px 22px">
+      <img src="${LOGO_URL}" width="96" alt="KuchUnique" style="display:block;border:0">
+      <div style="color:#d8b96e;letter-spacing:6px;font-size:20px;margin-top:12px">KUCHUNIQUE</div>
+    </td></tr>
+    <tr><td style="padding:38px 46px 16px;text-align:center">
+      <div style="color:#a47c2c;letter-spacing:4px;font-size:11px">APPLICATION UPDATE</div>
+      <h1 style="font-weight:normal;font-size:32px;margin:16px 0 8px">Application #${app.id} ${esc(status)}</h1>
+      <p style="font-size:16px;line-height:1.9;color:#4d463c">${esc(app.name)}<br>${esc(place)}<br>${esc(app.interest)}</p>
+    </td></tr>
+    <tr><td align="center" style="padding:16px 40px 40px">
+      <a href="${ADMIN_URL}" style="display:inline-block;background:#11100e;color:#e5c97d;text-decoration:none;letter-spacing:3px;font-size:12px;padding:15px 28px">OPEN ADMIN</a>
+    </td></tr>
+  </table></td></tr></table></body></html>`;
+  const text = `KUCHUNIQUE\nApplication #${app.id} ${status}\n\n${app.name}\n${place}\n${app.interest}\n\nOpen admin: ${ADMIN_URL}`;
+  return sendResendEmail(env, OWNER_EMAIL, { subject, html, text });
 }
 
 function isAdmin(request, env) {
@@ -262,11 +347,17 @@ async function adminApi(request, env, url) {
     if (!result.meta.changes) {
       return json(request, { ok: false, error: "Application not found." }, 404);
     }
-    let email = "not_needed";
+    // Clear email result for the admin page:
+    // no_change = same status, so no duplicate email is sent.
+    // not_needed = New / Under Review, these never email the customer.
+    // not_set_up comes only from sendCustomerEmail, when the key is missing.
+    let email = app.status === status ? "no_change" : "not_needed";
+    let adminEmail = email;
     if (app.status !== status && ["Approved", "Rejected"].includes(status)) {
       email = await sendCustomerEmail(env, app, status);
+      adminEmail = await sendOwnerStatusCopy(env, app, status);
     }
-    return json(request, { ok: true, id: Number(match[1]), status, email });
+    return json(request, { ok: true, id: Number(match[1]), status, email, admin_email: adminEmail });
   }
 
   return json(request, { ok: false, error: "Not found." }, 404);
@@ -283,6 +374,7 @@ body{font-family:Arial,sans-serif;max-width:900px;margin:30px auto;padding:0 16p
 button,input,select,textarea{font:inherit;padding:9px;margin:4px 4px 4px 0}
 small{color:#6f6a63} textarea{width:100%;box-sizing:border-box}
 .saved{color:#137333;font-weight:bold} .failed{color:#b3261e;font-weight:bold}
+.wa{display:inline-block;background:#128c4a;color:#fff;text-decoration:none;padding:10px 14px;margin:4px 4px 4px 0;font-weight:bold}
 </style></head><body>
 <h1>KUCHUNIQUE Admin</h1>
 <p>Private applications. Enter the admin password set in Cloudflare.</p>
@@ -292,18 +384,41 @@ small{color:#6f6a63} textarea{width:100%;box-sizing:border-box}
 <script>
 function esc(s){return String(s||'').replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
 function headers(){return {'Authorization':'Bearer '+document.getElementById('password').value,'Content-Type':'application/json'}}
+var appsById={};
+// WhatsApp needs country code plus number, with no spaces or plus sign.
+// A plain 10 digit Indian number gets 91 added in front.
+function whatsappNumber(phone){
+  var n=String(phone||'').replace(/\\D/g,'');
+  if(n.indexOf('00')===0)n=n.slice(2);
+  if(n.length===11&&n.charAt(0)==='0')n=n.slice(1);
+  if(n.length===10)n='91'+n;
+  return n;
+}
+// Free wa.me link. It only opens WhatsApp with the message ready.
+// Akshay still presses Send inside WhatsApp.
+function whatsappLink(a,status){
+  var messages={
+    'New':'Hello '+a.name+', thank you for applying to KuchUnique. Your application #'+a.id+' has been received and is under review. We will contact you personally with the decision. KuchUnique',
+    'Under Review':'Hello '+a.name+', your KuchUnique application #'+a.id+' is under review. We will contact you personally with the decision. Thank you for your patience. KuchUnique',
+    'Approved':'Hello '+a.name+', your KuchUnique application #'+a.id+' has been approved. You are invited to experience KuchUnique. Our team will contact you personally with the next steps. KuchUnique',
+    'Rejected':'Hello '+a.name+', thank you for applying to KuchUnique. After careful review of application #'+a.id+', we are unable to extend an invitation at this time. We truly appreciate your understanding. KuchUnique'
+  };
+  return 'https://wa.me/'+whatsappNumber(a.phone)+'?text='+encodeURIComponent(messages[status]||messages['New']);
+}
 async function loadApps(){
   const r=await fetch('/api/admin/applications',{headers:headers()});
   const d=await r.json();
   if(!d.ok){document.getElementById('msg').textContent=d.error;return}
   document.getElementById('msg').textContent=d.applications.length+' applications';
+  appsById={}; d.applications.forEach(function(a){appsById[a.id]=a});
   document.getElementById('list').innerHTML=d.applications.map(function(a){
     return '<div class="card"><b>'+esc(a.name)+'</b> <small>#'+a.id+' | '+esc(a.created_at)+' | <span id="status'+a.id+'">'+esc(a.status)+'</span></small>'
     +'<p>'+esc(a.phone)+' | '+esc(a.email)+' | '+esc(a.city)+(a.state?', '+esc(a.state):'')+'<br>'+esc(a.interest)+' | Budget: '+esc(a.budget)+'<br>'+esc(a.social)+'</p>'
     +'<p>'+esc(a.occasion)+'</p>'
     +'<select id="s'+a.id+'">'+['New','Under Review','Approved','Rejected'].map(function(s){return '<option '+(s===a.status?'selected':'')+'>'+s+'</option>'}).join('')+'</select>'
     +'<textarea id="n'+a.id+'" placeholder="Your notes">'+esc(a.notes)+'</textarea>'
-    +'<button id="save'+a.id+'" onclick="saveApp('+a.id+')">Save</button> <span id="saveMsg'+a.id+'"></span></div>';
+    +'<button id="save'+a.id+'" onclick="saveApp('+a.id+')">Save</button>'
+    +'<a class="wa" id="wa'+a.id+'" target="_blank" rel="noopener" href="'+whatsappLink(a,a.status)+'">WhatsApp Customer</a> <span id="saveMsg'+a.id+'"></span></div>';
   }).join('');
 }
 // Save one application and always show what happened.
@@ -320,7 +435,10 @@ async function saveApp(id){
     const d=await r.json();
     if(!r.ok||!d.ok) throw new Error(d.error||'Save failed. Please try again.');
     document.getElementById('status'+id).textContent=d.status;
-    msg.className='saved'; msg.textContent='Saved: '+d.status+(d.email==='sent'?' | Email sent':d.email==='not_set_up'?' | Email not set up yet':d.email==='error'?' | Email error':'');
+    if(appsById[id]){appsById[id].status=d.status;document.getElementById('wa'+id).href=whatsappLink(appsById[id],d.status)}
+    const emailText={'sent':' | Customer and admin email sent','no_change':' | No status change, email already handled','not_needed':' | No email for this status','not_set_up':' | Email not set up yet','error':' | Email error'}[d.email]||'';
+    const adminText=d.admin_email==='error'&&d.email!=='error'?' | Admin email error':'';
+    msg.className=(d.email==='error'||d.admin_email==='error')?'failed':'saved'; msg.textContent='Saved: '+d.status+emailText+adminText;
   }catch(error){
     msg.className='failed'; msg.textContent='Error: '+error.message;
   }finally{

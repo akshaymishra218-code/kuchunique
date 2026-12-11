@@ -949,6 +949,23 @@ header .burger {
   line-height:1.8;
   font-weight:300;
 }
+.state-field { position:relative; }
+.state-suggestions {
+  position:absolute; left:0; right:0; top:100%; z-index:20;
+  background:#171410; border:1px solid #4a4438; text-align:left;
+}
+.state-suggestions button {
+  display:block; width:100%; margin:0; padding:12px 14px;
+  border:0; border-bottom:1px solid #332e25; background:transparent;
+  color:#f3ecdd; letter-spacing:normal; text-transform:none;
+  font-size:15px; text-align:left; cursor:pointer; font-family:inherit;
+}
+.state-suggestions button:hover { background:#2a251c; color:#f3ecdd; }
+.whatsapp-btn {
+  display:inline-block; margin-top:18px; padding:15px 30px;
+  background:#128c4a; color:#fff; text-decoration:none;
+  letter-spacing:.18em; text-transform:uppercase; font-size:12px;
+}
 .prod-info a.apply-btn {
   display:block;
   margin-top:14px;
@@ -1137,7 +1154,7 @@ html,body {
     <div><label for="applyPhone">Phone / WhatsApp</label><input id="applyPhone" name="phone" type="tel" required autocomplete="tel"></div>
     <div><label for="applyEmail">Email</label><input id="applyEmail" name="email" type="email" required autocomplete="email"></div>
     <div><label for="applyCity">City</label><input id="applyCity" name="city" type="text" required autocomplete="address-level2"></div>
-    <div><label for="applyState">State</label><!-- Searchable state: type Ma and Maharashtra will appear. --><input id="applyState" name="state" type="text" list="stateList" required autocomplete="off" placeholder="Type your state"><datalist id="stateList"><option>Andhra Pradesh</option><option>Arunachal Pradesh</option><option>Assam</option><option>Bihar</option><option>Chhattisgarh</option><option>Goa</option><option>Gujarat</option><option>Haryana</option><option>Himachal Pradesh</option><option>Jharkhand</option><option>Karnataka</option><option>Kerala</option><option>Madhya Pradesh</option><option>Maharashtra</option><option>Manipur</option><option>Meghalaya</option><option>Mizoram</option><option>Nagaland</option><option>Odisha</option><option>Punjab</option><option>Rajasthan</option><option>Sikkim</option><option>Tamil Nadu</option><option>Telangana</option><option>Tripura</option><option>Uttar Pradesh</option><option>Uttarakhand</option><option>West Bengal</option><option>Andaman and Nicobar Islands</option><option>Chandigarh</option><option>Dadra and Nagar Haveli and Daman and Diu</option><option>Delhi</option><option>Jammu and Kashmir</option><option>Ladakh</option><option>Lakshadweep</option><option>Puducherry</option></datalist></div>
+    <div class="state-field"><label for="applyState">State</label><!-- Type Ma and Maharashtra will appear below. --><input id="applyState" name="state" type="text" required autocomplete="off" placeholder="Type your state"><div id="stateSuggestions" class="state-suggestions" hidden></div></div>
     <div><label for="applyCollection">Product / Collection Interested In</label><select id="applyCollection" name="collection" required><option value="">Select</option><option>Women</option><option>Men</option><option>Women and Men</option></select></div>
     <div><label for="applyBudget">Your Budget</label><input id="applyBudget" name="budget" type="text" placeholder="Your budget"></div>
     <div class="wide"><label for="applySocial">Instagram / LinkedIn (Optional)</label><input id="applySocial" name="social" type="text" placeholder="Your profile link or handle"></div>
@@ -1210,6 +1227,38 @@ document.getElementById('burger').addEventListener('click',function(){document.g
 function comingSoon(e){e.preventDefault();var m=e.target.id==='footForm'?document.getElementById('footMsg'):document.getElementById('newsMsg');m.textContent='Thank you. The private list opens soon, watch this space.';e.target.reset()}
 document.getElementById('newsForm').addEventListener('submit',comingSoon);
 document.getElementById('footForm').addEventListener('submit',comingSoon);
+
+/* Simple State autocomplete. One or two letters show matching states.
+   Example: Ma shows Madhya Pradesh, Maharashtra and Manipur. */
+var kuStates = ["Andhra Pradesh", "Arunachal Pradesh", "Assam", "Bihar", "Chhattisgarh", "Goa", "Gujarat", "Haryana", "Himachal Pradesh", "Jharkhand", "Karnataka", "Kerala", "Madhya Pradesh", "Maharashtra", "Manipur", "Meghalaya", "Mizoram", "Nagaland", "Odisha", "Punjab", "Rajasthan", "Sikkim", "Tamil Nadu", "Telangana", "Tripura", "Uttar Pradesh", "Uttarakhand", "West Bengal", "Andaman and Nicobar Islands", "Chandigarh", "Dadra and Nagar Haveli and Daman and Diu", "Delhi", "Jammu and Kashmir", "Ladakh", "Lakshadweep", "Puducherry"];
+var stateInput = document.getElementById('applyState');
+var stateBox = document.getElementById('stateSuggestions');
+function showStates() {
+  var typed = stateInput.value.trim().toLowerCase();
+  stateBox.innerHTML = '';
+  if (!typed) { stateBox.hidden = true; return; }
+  /* Names starting with the typed letters come first. */
+  var matches = kuStates.filter(function (name) {
+    return name.toLowerCase().indexOf(typed) === 0;
+  }).concat(kuStates.filter(function (name) {
+    return name.toLowerCase().indexOf(typed) > 0;
+  })).slice(0, 8);
+  matches.forEach(function (name) {
+    var item = document.createElement('button');
+    item.type = 'button';
+    item.textContent = name;
+    item.addEventListener('mousedown', function (e) {
+      e.preventDefault();
+      stateInput.value = name;
+      stateBox.hidden = true;
+    });
+    stateBox.appendChild(item);
+  });
+  stateBox.hidden = matches.length === 0;
+}
+stateInput.addEventListener('input', showStates);
+stateInput.addEventListener('focus', showStates);
+stateInput.addEventListener('blur', function () { stateBox.hidden = true; });
 /* Apply to Buy backend v3: sends the form to the KuchUnique database. */
 document.getElementById('applyForm').addEventListener('submit', async function (e) {
   e.preventDefault();
@@ -1230,7 +1279,20 @@ document.getElementById('applyForm').addEventListener('submit', async function (
     if (response.status !== 201 || !result.ok || !result.id) {
       throw new Error(result.error || 'Your application could not be submitted. Please try again.');
     }
-    msg.textContent = 'Thank you. Your application is under review. After analysing your details, KuchUnique will decide whether to invite you to purchase.';
+    var customerName = form.elements.name.value.trim();
+    msg.textContent = 'Thank you. Application #' + result.id + ' is under review. After analysing your details, KuchUnique will decide whether to invite you to purchase.';
+    /* Free WhatsApp button. It opens WhatsApp with only the name and
+       application number ready. The customer still presses Send. */
+    var whatsapp = document.createElement('a');
+    whatsapp.className = 'whatsapp-btn';
+    whatsapp.target = '_blank';
+    whatsapp.rel = 'noopener';
+    whatsapp.textContent = 'Confirm on WhatsApp';
+    whatsapp.href = 'https://wa.me/919768475780?text=' + encodeURIComponent(
+      'Hello KuchUnique, I am ' + customerName + '. I have submitted application #' + result.id + ' on kuchunique.com. Please confirm.'
+    );
+    msg.appendChild(document.createElement('br'));
+    msg.appendChild(whatsapp);
     form.reset();
   } catch (error) {
     msg.textContent = error.message || 'Your application could not be submitted. Please try again.';

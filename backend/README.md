@@ -41,16 +41,25 @@ Status: New, Under Review, Approved, Rejected.
 ## Future me
 Products aur orders ki tables baad me `schema.sql` me add hongi.
 
-## Customer email (Resend, free)
-Code ready hai, lekin abhi OFF hai. Approved ya Rejected par status
-CHANGE hone par hi luxury email jayegi; dobara Save se duplicate nahi.
+## Email (Resend, free)
+Nayi application database me save hote hi owner ko notification aur
+customer ko confirmation email jayegi. Email fail ho jaye to bhi
+customer ka form fail nahi hoga. Approved ya Rejected par status
+CHANGE hone par hi customer ko luxury email aur owner ko short copy
+jayegi; dobara Save se duplicate nahi.
 
-Chalu karne ke liye:
-1. Free Resend account banao
-2. Resend me kuchunique.com domain verify karo (DNS me SPF + DKIM)
-3. Cloudflare Worker secret set karo: RESEND_API_KEY
-4. Sender default: KuchUnique <care@kuchunique.com>
-   Badalna ho to Cloudflare variable EMAIL_FROM set karo
+## WhatsApp (free button)
+Admin me har application par WhatsApp Customer button hai. Form ke
+baad customer ko Confirm on WhatsApp button milta hai. Ye free wa.me
+link hai: WhatsApp khulta hai, message ready milta hai, insaan ko
+Send dabana padta hai. Background me automatic WhatsApp nahi jata.
+Automatic ke liye WhatsApp Business API setup, approval aur possible
+per message cost lagega.
+
+Resend account, kuchunique.com domain verification aur Cloudflare
+secret RESEND_API_KEY set hai.
+Sender default: KuchUnique <care@kuchunique.com>
+Badalna ho to Cloudflare variable EMAIL_FROM set karo.
 
 API key code ya chat me kabhi mat likho.
 Admin URL alag private link hai, website par uska button nahi hai:
