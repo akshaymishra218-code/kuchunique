@@ -55,8 +55,12 @@ async function saveApplication(request, env) {
     return json(request, { ok: false, error: "Invalid form data." }, 400);
   }
 
-  // Honeypot: real customers never see/fill this hidden field.
-  if (clean(data.website, 100)) return json(request, { ok: true });
+  // Spam trap: real customers never see/fill this hidden field.
+  // Name is unusual on purpose, so browser autofill does not fill it.
+  // Never return success here: nothing was saved in the database.
+  if (clean(data.ku_trap, 100)) {
+    return json(request, { ok: false, error: "Your application could not be submitted. Please try again." }, 400);
+  }
 
   const app = {
     name: clean(data.name, 120),

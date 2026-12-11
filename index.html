@@ -1142,7 +1142,7 @@ html,body {
     <div class="wide"><label for="applySocial">Instagram / LinkedIn (Optional)</label><input id="applySocial" name="social" type="text" placeholder="Your profile link or handle"></div>
     <div class="wide"><label for="applyWhy">Why KuchUnique / Occasion</label><textarea id="applyWhy" name="why" rows="4" required placeholder="Tell us why KuchUnique, and the occasion you are buying for"></textarea></div>
     <!-- Hidden spam trap: real customers do not see this field. -->
-    <input name="website" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="display:none">
+    <input name="ku_trap" type="text" tabindex="-1" autocomplete="off" aria-hidden="true" style="display:none">
     <button type="submit">Submit Application</button>
     <div id="applyMsg" aria-live="polite"></div>
   </form>
@@ -1209,7 +1209,7 @@ document.getElementById('burger').addEventListener('click',function(){document.g
 function comingSoon(e){e.preventDefault();var m=e.target.id==='footForm'?document.getElementById('footMsg'):document.getElementById('newsMsg');m.textContent='Thank you. The private list opens soon, watch this space.';e.target.reset()}
 document.getElementById('newsForm').addEventListener('submit',comingSoon);
 document.getElementById('footForm').addEventListener('submit',comingSoon);
-/* Apply to Buy backend: sends the form to the KuchUnique database. */
+/* Apply to Buy backend v2: sends the form to the KuchUnique database. */
 document.getElementById('applyForm').addEventListener('submit', async function (e) {
   e.preventDefault();
   var form = e.target;
@@ -1223,8 +1223,12 @@ document.getElementById('applyForm').addEventListener('submit', async function (
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(Object.fromEntries(new FormData(form)))
     });
-    var result = await response.json();
-    if (!response.ok || !result.ok) throw new Error(result.error || 'Please try again.');
+    var result = await response.json().catch(function () { return {}; });
+    /* 201 means the database really saved one new application.
+       Any other reply is an error, never show thank you for it. */
+    if (response.status !== 201 || !result.ok || !result.id) {
+      throw new Error(result.error || 'Your application could not be submitted. Please try again.');
+    }
     msg.textContent = 'Thank you. Your application is under review. After analysing your details, KuchUnique will decide whether to invite you to purchase.';
     form.reset();
   } catch (error) {
