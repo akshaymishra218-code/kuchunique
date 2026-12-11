@@ -436,8 +436,8 @@ async function saveApp(id){
     if(!r.ok||!d.ok) throw new Error(d.error||'Save failed. Please try again.');
     document.getElementById('status'+id).textContent=d.status;
     if(appsById[id]){appsById[id].status=d.status;document.getElementById('wa'+id).href=whatsappLink(appsById[id],d.status)}
-    const emailText={'sent':' | Customer and admin email sent','no_change':' | No status change, email already handled','not_needed':' | No email for this status','not_set_up':' | Email not set up yet','error':' | Email error'}[d.email]||'';
-    const adminText=d.admin_email==='error'&&d.email!=='error'?' | Admin email error':'';
+    const emailText={'sent':' | Customer email sent','no_change':' | No status change, email already handled','not_needed':' | No email for this status','not_set_up':' | Email not set up yet','error':' | Customer email error'}[d.email]||'';
+    const adminText=d.admin_email==='sent'?' | Admin email sent':(d.admin_email==='error'?' | Admin email error':'');
     msg.className=(d.email==='error'||d.admin_email==='error')?'failed':'saved'; msg.textContent='Saved: '+d.status+emailText+adminText;
   }catch(error){
     msg.className='failed'; msg.textContent='Error: '+error.message;
