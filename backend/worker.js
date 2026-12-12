@@ -5,6 +5,7 @@
 // What it does:
 //   POST /apply                     -> save Apply to Buy form
 //   GET  /admin                     -> private admin page
+//   GET  /favicon.png               -> KU crown browser icon
 //   GET  /api/admin/applications    -> list (password needed)
 //   PATCH /api/admin/applications/5 -> approve/reject (password)
 //
@@ -29,6 +30,7 @@
 // ============================================================
 
 import { LOGO_BASE64 } from "./logo.js";
+import { FAVICON_BASE64 } from "./favicon.js";
 
 const ALLOWED_ORIGINS = [
   "https://kuchunique.com",
@@ -365,20 +367,34 @@ async function setSetting(env, key, value) {
 
 // One Telegram Bot API call. The token is inside the URL, so never log
 // the URL or the error itself. Callers log only the status number.
+// Telegram can be slow sometimes: 5 seconds was too short and gave
+// status 0. So wait up to 12 seconds, and if the network fails, try
+// one more time. A real answer like 401 is never retried.
 async function telegramApi(env, method, data) {
-  const token = clean(env.TELEGRAM_BOT_TOKEN, 300);
+  // Copying from BotFather can add spaces, quotes or backticks. A real
+  // token never has spaces, so remove spaces and outside quotes only;
+  // never change the token itself, and never log it.
+  const token = clean(env.TELEGRAM_BOT_TOKEN, 300)
+    .replace(/\s+/g, "")
+    .replace(/^["'`]+|["'`]+$/g, "");
   if (!token) return null;
-  try {
-    const response = await fetch("https://api.telegram.org/bot" + token + "/" + method, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data || {}),
-      signal: AbortSignal.timeout(5000),
-    });
-    return { status: response.status, body: await response.json().catch(() => ({})) };
-  } catch {
-    return { status: 0, body: {} };
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    try {
+      const response = await fetch("https://api.telegram.org/bot" + token + "/" + method, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(data || {}),
+        signal: AbortSignal.timeout(12000),
+      });
+      // Status number only. 401/404 usually means the copied token is wrong.
+      console.log("telegram " + method + " status " + response.status);
+      return { status: response.status, body: await response.json().catch(() => ({})) };
+    } catch {
+      console.log("telegram " + method + " status 0 attempt " + attempt);
+      if (attempt === 1) await new Promise((r) => setTimeout(r, 500));
+    }
   }
+  return { status: 0, body: {} };
 }
 
 // Instant alert on a new application. Text is exactly "New Application".
@@ -405,7 +421,11 @@ async function telegramCode(request, env) {
   const me = await telegramApi(env, "getMe", {});
   if (!me) return json(request, { ok: false, error: "Telegram bot token is not set in Cloudflare yet." }, 503);
   if (me.status !== 200 || !me.body.result || !me.body.result.username) {
-    return json(request, { ok: false, error: "Telegram token check failed. Check the token in Cloudflare." }, 502);
+    // Status 0 = network/timeout, not a wrong token.
+    const error = me.status === 0
+      ? "Telegram network timeout (status 0). Token mat badlo, thodi der baad step 1 phir dabao."
+      : "Telegram token check failed (status " + me.status + "). Copy the BotFather token again exactly into Cloudflare.";
+    return json(request, { ok: false, error }, 502);
   }
   const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   const random = crypto.getRandomValues(new Uint8Array(10));
@@ -522,6 +542,8 @@ const ADMIN_PAGE = `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>KuchUnique Admin</title>
+<!-- Browser tab and shortcut logo -->
+<link rel="icon" type="image/png" sizes="192x192" href="/favicon.png">
 <style>
 body{font-family:Arial,sans-serif;max-width:900px;margin:30px auto;padding:0 16px;background:#f5f0e8;color:#111}
 .card{background:#fff;border:1px solid #ddd5c8;padding:18px;margin:14px 0}
@@ -636,6 +658,13 @@ export default {
     if (request.method === "GET" && url.pathname === "/logo.png") {
       // Public logo for customer emails.
       const bytes = Uint8Array.from(atob(LOGO_BASE64), (c) => c.charCodeAt(0));
+      return new Response(bytes, { headers: {
+        "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" } });
+    }
+    if (request.method === "GET" &&
+        (url.pathname === "/favicon.png" || url.pathname === "/favicon.ico")) {
+      // KU crown icon for the browser tab and Chrome shortcut.
+      const bytes = Uint8Array.from(atob(FAVICON_BASE64), (c) => c.charCodeAt(0));
       return new Response(bytes, { headers: {
         "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" } });
     }
