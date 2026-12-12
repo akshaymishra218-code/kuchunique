@@ -80,9 +80,18 @@ const LOGO_URL = "https://kuchunique-backend.kuchunique.workers.dev/logo.png";
 const ADMIN_URL = "https://kuchunique-backend.kuchunique.workers.dev/admin";
 const OWNER_EMAIL = "akshaymishra218@gmail.com";
 
+// Basic safety headers for every Worker response.
+const SECURITY_HEADERS = {
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "X-Frame-Options": "DENY",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+};
+
 function corsHeaders(request) {
   const origin = request.headers.get("Origin") || "";
-  const headers = { "Content-Type": "application/json", "Vary": "Origin" };
+  const headers = { ...SECURITY_HEADERS,
+    "Content-Type": "application/json", "Vary": "Origin" };
   if (ALLOWED_ORIGINS.includes(origin)) {
     headers["Access-Control-Allow-Origin"] = origin;
     headers["Access-Control-Allow-Methods"] = "POST, OPTIONS";
@@ -101,6 +110,47 @@ function json(request, data, status = 200) {
 // Clean one form field: text only, trimmed, limited length.
 function clean(value, maxLength) {
   return String(value || "").trim().slice(0, maxLength);
+}
+
+// ---------- Simple rate limits ----------
+// We store a hash of the IP address, never the raw IP address.
+// Form: 5 valid applications per IP per hour.
+// Admin: 10 wrong passwords lock that IP for 15 minutes, then it
+// opens by itself. A correct password clears the wrong-try count.
+async function ipHash(request) {
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const bytes = new TextEncoder().encode("kuchunique-security-v1:" + ip);
+  const hash = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(hash), (n) =>
+    n.toString(16).padStart(2, "0")).join("");
+}
+
+async function securityRow(env, kind, hash) {
+  await env.DB.prepare(`CREATE TABLE IF NOT EXISTS security_limits (
+    kind TEXT NOT NULL, ip_hash TEXT NOT NULL, count INTEGER NOT NULL,
+    window_started INTEGER NOT NULL, locked_until INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (kind, ip_hash))`).run();
+  return env.DB.prepare(
+    "SELECT * FROM security_limits WHERE kind = ? AND ip_hash = ?"
+  ).bind(kind, hash).first();
+}
+
+async function saveSecurityRow(env, kind, hash, count, started, lockedUntil) {
+  await env.DB.prepare(`INSERT OR REPLACE INTO security_limits
+    (kind, ip_hash, count, window_started, locked_until)
+    VALUES (?, ?, ?, ?, ?)`).bind(kind, hash, count, started, lockedUntil).run();
+}
+
+async function formLimitReached(request, env) {
+  const hash = await ipHash(request);
+  const now = Date.now();
+  let row = await securityRow(env, "form", hash);
+  if (!row || now - row.window_started >= 60 * 60 * 1000) {
+    row = { count: 0, window_started: now };
+  }
+  if (row.count >= 5) return true;
+  await saveSecurityRow(env, "form", hash, row.count + 1, row.window_started, 0);
+  return false;
 }
 
 async function saveApplication(request, env, ctx) {
@@ -149,6 +199,11 @@ async function saveApplication(request, env, ctx) {
   }
   if (!["Women", "Men", "Women and Men"].includes(app.interest)) {
     return json(request, { ok: false, error: "Please select a collection." }, 400);
+  }
+
+  if (await formLimitReached(request, env)) {
+    return json(request, { ok: false,
+      error: "Too many applications from this connection. Please try again after one hour." }, 429);
   }
 
   const result = await env.DB.prepare(
@@ -480,9 +535,27 @@ async function adminApi(request, env, url) {
   if (!env.ADMIN_TOKEN) {
     return json(request, { ok: false, error: "Admin password is not set yet." }, 503);
   }
+  const hash = await ipHash(request);
+  const now = Date.now();
+  let row = await securityRow(env, "admin", hash);
+  if (row && row.locked_until > now) {
+    return json(request, { ok: false,
+      error: "Too many wrong passwords. Please try again after 15 minutes." }, 429);
+  }
   if (!isAdmin(request, env)) {
+    // Old wrong tries do not count forever.
+    if (!row || now - row.window_started >= 15 * 60 * 1000) {
+      row = { count: 0, window_started: now };
+    }
+    const count = row.count + 1;
+    await saveSecurityRow(env, "admin", hash, count, row.window_started,
+      count >= 10 ? now + 15 * 60 * 1000 : 0);
     return json(request, { ok: false, error: "Wrong password." }, 401);
   }
+  // Correct password: clear this IP's wrong-try count.
+  await env.DB.prepare(
+    "DELETE FROM security_limits WHERE kind = ? AND ip_hash = ?"
+  ).bind("admin", hash).run();
 
   if (request.method === "POST" && url.pathname === "/api/admin/telegram/code") {
     return telegramCode(request, env);
@@ -659,6 +732,7 @@ export default {
       // Public logo for customer emails.
       const bytes = Uint8Array.from(atob(LOGO_BASE64), (c) => c.charCodeAt(0));
       return new Response(bytes, { headers: {
+        ...SECURITY_HEADERS,
         "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" } });
     }
     if (request.method === "GET" &&
@@ -666,11 +740,13 @@ export default {
       // Owner exact transparent KU file. Do not add a background.
       const bytes = Uint8Array.from(atob(FAVICON_BASE64), (c) => c.charCodeAt(0));
       return new Response(bytes, { headers: {
+        ...SECURITY_HEADERS,
         "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" } });
     }
     if (request.method === "GET" && url.pathname === "/admin") {
       return new Response(ADMIN_PAGE, {
-        headers: { "Content-Type": "text/html; charset=utf-8", "X-Robots-Tag": "noindex" },
+        headers: { ...SECURITY_HEADERS, "Content-Type": "text/html; charset=utf-8",
+          "X-Robots-Tag": "noindex", "Cache-Control": "no-store" },
       });
     }
     if (url.pathname.startsWith("/api/admin/")) {
