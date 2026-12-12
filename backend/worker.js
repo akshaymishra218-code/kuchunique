@@ -543,7 +543,7 @@ const ADMIN_PAGE = `<!doctype html>
 <meta name="robots" content="noindex,nofollow">
 <title>KuchUnique Admin</title>
 <!-- Browser tab and shortcut logo -->
-<link rel="icon" type="image/png" sizes="192x192" href="/favicon.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/favicon.png?v=2">
 <style>
 body{font-family:Arial,sans-serif;max-width:900px;margin:30px auto;padding:0 16px;background:#f5f0e8;color:#111}
 .card{background:#fff;border:1px solid #ddd5c8;padding:18px;margin:14px 0}
