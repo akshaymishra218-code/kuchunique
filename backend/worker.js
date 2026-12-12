@@ -542,8 +542,8 @@ const ADMIN_PAGE = `<!doctype html>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <title>KuchUnique Admin</title>
-<!-- Browser tab and shortcut logo -->
-<link rel="icon" type="image/png" sizes="512x512" href="/favicon.png?v=2">
+<!-- Browser tab logo: owner transparent file, no background -->
+<link rel="icon" type="image/png" sizes="900x900" href="/favicon.png?v=3">
 <style>
 body{font-family:Arial,sans-serif;max-width:900px;margin:30px auto;padding:0 16px;background:#f5f0e8;color:#111}
 .card{background:#fff;border:1px solid #ddd5c8;padding:18px;margin:14px 0}
@@ -663,7 +663,7 @@ export default {
     }
     if (request.method === "GET" &&
         (url.pathname === "/favicon.png" || url.pathname === "/favicon.ico")) {
-      // KU crown icon for the browser tab and Chrome shortcut.
+      // Owner exact transparent KU file. Do not add a background.
       const bytes = Uint8Array.from(atob(FAVICON_BASE64), (c) => c.charCodeAt(0));
       return new Response(bytes, { headers: {
         "Content-Type": "image/png", "Cache-Control": "public, max-age=86400" } });
